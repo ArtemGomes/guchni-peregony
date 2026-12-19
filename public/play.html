@@ -31,6 +31,18 @@ button:active{transform:scale(.98)}
 .bar{height:14px;background:var(--lane);border-radius:99px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--yellow);transition:width .15s linear}
 .place{font-size:20px;color:var(--muted)}.place b{color:var(--text);font-size:26px}
+
+/* Neon mobile companion */
+:root{--asphalt:#090b19;--lane:#15182e;--line:#34395f;--yellow:#ffbd35;--flame:#ff4d61;--text:#f7f7ff;--muted:#a2a7c3}
+body{background:radial-gradient(ellipse at 50% 0%,#29204d 0%,#101226 48%,#080a16 100%);gap:22px}
+h1{background:linear-gradient(90deg,#ffbd35,#ff5c76,#a45cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+input{background:#15182e;border-color:#34395f}
+button{background:linear-gradient(90deg,#ffbd35,#ff8a36);box-shadow:0 8px 26px #ff8a3625}
+.meter{background:linear-gradient(180deg,#171b35,#101326);border-color:#34395f;box-shadow:inset 0 0 24px #0005}
+.meter i{background:linear-gradient(0deg,#ff4d61,#ffbd35);box-shadow:0 0 20px #ffbd3588}
+.bar{background:#202441}.bar i{background:linear-gradient(90deg,#ff4d61,#ffbd35)}
+.big{text-shadow:0 0 24px #ffbd3540}
+
 </style>
 </head>
 <body>
@@ -118,6 +130,7 @@ function onMe(m) {
   const t = $('phaseText');
   if (m.phase === 'lobby') { t.textContent = 'Чекай старту'; $('place').textContent = 'Гонщиків: ' + m.n; }
   if (m.phase === 'countdown') { t.textContent = m.cd > 0 ? m.cd : 'КРИЧИ!'; $('place').textContent = 'Готуйся, зараз почнеться'; }
+  if (m.phase === 'paused') { t.textContent = 'ПАУЗА'; $('place').textContent = 'Ведучий призупинив гонку. Чекай продовження.'; }
   if (m.phase === 'race') { t.textContent = 'КРИЧИ!'; $('place').innerHTML = 'Місце: <b>' + m.place + '</b> з ' + m.n; }
   if (m.phase === 'done') {
     t.textContent = m.win ? '🏆 Ти переміг!' : 'Фініш!';
