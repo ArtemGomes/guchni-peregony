@@ -13,14 +13,18 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 // ---- налаштування гри ----
 const SPEED = 0.09;        // коефіцієнт швидкості (більше — швидший фініш)
 const COUNTDOWN_MS = 4000; // відлік перед стартом
-const MAX_PLAYERS = 200;
+const MAX_PLAYERS = 40;
+const MESSAGE_WINDOW_MS = 1000;
+const MESSAGE_LIMIT = 60;
 
 const server = http.createServer((req, res) => {
-  let url = decodeURIComponent((req.url || '/').split('?')[0]);
+  let url;
+  try { url = decodeURIComponent((req.url || '/').split('?')[0]); }
+  catch { res.writeHead(400); return res.end('Некоректна адреса'); }
   if (url === '/') url = '/host.html';
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
-  const file = path.normalize(path.join(PUBLIC, url));
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  const file = path.resolve(PUBLIC, '.' + url);
+  if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Не знайдено'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
@@ -35,7 +39,7 @@ const rid = () => Math.random().toString(36).slice(2, 7).toUpperCase().replace(/
 const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 function newRoom(id, key) {
-  return { id, key, host: null, players: new Map(), phase: 'lobby', cdEnd: 0, raceStart: 0,
+  return { id, key, host: null, players: new Map(), phase: 'lobby', pausedFrom: null, pausedAt: 0, cdEnd: 0, raceStart: 0,
     winner: null, ranking: [], touched: Date.now() };
 }
 function dropOffline(r, afterMs) {
@@ -44,17 +48,27 @@ function dropOffline(r, afterMs) {
 }
 function resetRoom(r) {
   dropOffline(r, 0);
-  r.phase = 'lobby'; r.winner = null; r.ranking = [];
+  r.phase = 'lobby'; r.pausedFrom = null; r.pausedAt = 0; r.winner = null; r.ranking = [];
   for (const p of r.players.values()) { p.pos = 0; p.sm = 0; p.level = 0; }
 }
 function rank(r) {
   return [...r.players.values()].sort((a, b) => b.pos - a.pos).map(p => p.id);
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    try { if (new URL(origin).host !== req.headers.host) return ws.close(1008, 'Origin not allowed'); }
+    catch { return ws.close(1008, 'Invalid origin'); }
+  }
   ws.ctx = null;
+  ws.rate = { start: Date.now(), count: 0 };
   ws.on('message', (raw) => {
+    const nowMessage = Date.now();
+    if (nowMessage - ws.rate.start >= MESSAGE_WINDOW_MS) ws.rate = { start: nowMessage, count: 0 };
+    if (++ws.rate.count > MESSAGE_LIMIT) return ws.close(1008, 'Rate limit');
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string') return;
     const ctx = ws.ctx;
 
     if (m.t === 'host') {
@@ -73,6 +87,8 @@ wss.on('connection', (ws) => {
       const r = rooms.get(String(m.room || '').toUpperCase());
       if (!r) return send(ws, { t: 'err', msg: 'Кімнату не знайдено. Скануй QR-код ще раз.' });
       let p = m.pid && r.players.get(m.pid);
+      if (!p && r.phase !== 'lobby') return send(ws, { t: 'err', msg: 'Гонка вже почалася. Дочекайся наступного раунду.' });
+      if (p && p.ws && p.ws !== ws) return send(ws, { t: 'err', msg: 'Цей профіль уже підключений на іншому пристрої.' });
       if (!p) {
         if (r.players.size >= MAX_PLAYERS) return send(ws, { t: 'err', msg: 'У кімнаті вже забагато гравців.' });
         const id = crypto.randomBytes(4).toString('hex');
@@ -98,6 +114,14 @@ wss.on('connection', (ws) => {
       if (m.t === 'start' && r.phase === 'lobby') { dropOffline(r, 0); }
       if (m.t === 'start' && r.phase === 'lobby' && r.players.size > 0) {
         r.phase = 'countdown'; r.cdEnd = Date.now() + COUNTDOWN_MS;
+      } else if (m.t === 'pause' && (r.phase === 'race' || r.phase === 'countdown')) {
+        r.pausedFrom = r.phase; r.pausedAt = Date.now(); r.phase = 'paused';
+        for (const p of r.players.values()) p.level = 0;
+      } else if (m.t === 'resume' && r.phase === 'paused') {
+        const pausedFor = Date.now() - r.pausedAt;
+        if (r.pausedFrom === 'countdown') r.cdEnd += pausedFor;
+        r.phase = r.pausedFrom || 'race'; r.pausedFrom = null; r.pausedAt = 0;
+        for (const p of r.players.values()) { p.level = 0; p.sm = 0; p.last = Date.now(); }
       } else if (m.t === 'reset') {
         resetRoom(r);
       } else if (m.t === 'bot' && r.players.size < MAX_PLAYERS) {
@@ -146,7 +170,7 @@ setInterval(() => {
     }
     const order = r.phase === 'done' ? r.ranking : rank(r);
     if (tick % 2 === 0 && r.host) {
-      send(r.host, { t: 'state', phase: r.phase, cd: Math.max(0, Math.ceil((r.cdEnd - now) / 1000)),
+      send(r.host, { t: 'state', phase: r.phase, pausedFrom: r.pausedFrom, cd: Math.max(0, Math.ceil((r.cdEnd - now) / 1000)),
         winner: r.winner, ranking: r.phase === 'done' ? r.ranking : [],
         players: [...r.players.values()].map(p => ({ id: p.id, name: p.name, hue: p.hue, pos: +p.pos.toFixed(4),
           lvl: +p.sm.toFixed(2), bot: p.bot, on: p.bot || !!p.ws })) });
