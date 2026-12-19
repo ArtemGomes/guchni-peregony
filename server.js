@@ -38,7 +38,12 @@ function newRoom(id, key) {
   return { id, key, host: null, players: new Map(), phase: 'lobby', cdEnd: 0, raceStart: 0,
     winner: null, ranking: [], touched: Date.now() };
 }
+function dropOffline(r, afterMs) {
+  const now = Date.now();
+  for (const [id, p] of r.players) if (!p.bot && !p.ws && now - (p.off || 0) >= afterMs) r.players.delete(id);
+}
 function resetRoom(r) {
+  dropOffline(r, 0);
   r.phase = 'lobby'; r.winner = null; r.ranking = [];
   for (const p of r.players.values()) { p.pos = 0; p.sm = 0; p.level = 0; }
 }
@@ -75,7 +80,7 @@ wss.on('connection', (ws) => {
         r.players.set(id, p);
       }
       p.name = String(m.name || 'Гонщик').replace(/[<>]/g, '').trim().slice(0, 14) || 'Гонщик';
-      p.ws = ws; p.last = Date.now(); r.touched = Date.now();
+      p.ws = ws; p.off = 0; p.last = Date.now(); r.touched = Date.now();
       ws.ctx = { role: 'player', room: r.id, pid: p.id };
       return send(ws, { t: 'joined', pid: p.id, hue: p.hue, phase: r.phase });
     }
@@ -90,6 +95,7 @@ wss.on('connection', (ws) => {
     }
 
     if (ctx.role === 'host') {
+      if (m.t === 'start' && r.phase === 'lobby') { dropOffline(r, 0); }
       if (m.t === 'start' && r.phase === 'lobby' && r.players.size > 0) {
         r.phase = 'countdown'; r.cdEnd = Date.now() + COUNTDOWN_MS;
       } else if (m.t === 'reset') {
@@ -98,6 +104,9 @@ wss.on('connection', (ws) => {
         const id = crypto.randomBytes(4).toString('hex');
         r.players.set(id, { id, name: 'Тест ' + (r.players.size + 1), hue: Math.floor(Math.random() * 360),
           level: 0, sm: 0, pos: 0, ws: null, last: 0, bot: true, drive: 0.5 });
+      } else if (m.t === 'clear') {
+        for (const [id, p] of r.players) { if (p.ws) send(p.ws, { t: 'err', msg: 'Гру завершено ведучим.' }); }
+        r.players.clear(); resetRoom(r);
       } else if (m.t === 'kick') {
         const p = r.players.get(m.pid);
         if (p) { send(p.ws, { t: 'err', msg: 'Тебе вилучив ведучий.' }); r.players.delete(m.pid); }
@@ -109,7 +118,7 @@ wss.on('connection', (ws) => {
     const c = ws.ctx; if (!c) return;
     const r = rooms.get(c.room); if (!r) return;
     if (c.role === 'host' && r.host === ws) r.host = null;
-    if (c.role === 'player') { const p = r.players.get(c.pid); if (p && p.ws === ws) p.ws = null; }
+    if (c.role === 'player') { const p = r.players.get(c.pid); if (p && p.ws === ws) { p.ws = null; p.off = Date.now(); } }
   });
   ws.on('error', () => {});
 });
@@ -119,6 +128,7 @@ let tick = 0, last = Date.now();
 setInterval(() => {
   const now = Date.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; tick++;
   for (const r of rooms.values()) {
+    if (r.phase === 'lobby' && tick % 30 === 0) dropOffline(r, 45000);
     if (r.phase === 'countdown' && now >= r.cdEnd) { r.phase = 'race'; r.raceStart = now; }
     if (r.phase === 'race') {
       for (const p of r.players.values()) {
@@ -127,6 +137,7 @@ setInterval(() => {
         p.sm += (p.level - p.sm) * 0.25;
         p.pos = Math.min(1, p.pos + SPEED * Math.pow(p.sm, 1.2) * dt);
       }
+      if (![...r.players.values()].some(p => p.bot || p.ws)) { resetRoom(r); continue; }
       const finished = [...r.players.values()].filter(p => p.pos >= 1);
       if (finished.length) {
         r.phase = 'done'; r.ranking = rank(r);

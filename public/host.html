@@ -45,6 +45,7 @@ body[data-phase=lobby] #lobby{display:flex}
 .chip{background:#232838;border-radius:999px;padding:.35em .9em;font-size:clamp(13px,1.5vw,24px);display:flex;gap:.5em;align-items:center}
 .chip i{width:.8em;height:.8em;border-radius:50%;display:block}
 .chip.off{opacity:.45}
+.chip .x{background:none;border:0;color:var(--muted);padding:0 0 0 .3em;font-size:1.1em;line-height:1;cursor:pointer}.chip .x:hover{color:var(--flame)}
 .empty{color:var(--muted);font-size:clamp(14px,1.7vw,28px);margin-top:3vh}
 .lobbybar{display:flex;gap:1vw;align-items:center;justify-content:center}
 
@@ -78,6 +79,8 @@ body[data-phase=done] .win{display:flex}
 <div class="tools">
   <button id="bFull">⛶ На весь екран</button>
   <button id="bBot">+ Тестовий гонщик</button>
+  <button id="bReset">↺ Скинути гонку</button>
+  <button id="bClear">✕ Прибрати всіх</button>
 </div>
 <header><h1>ГУЧНІ ПЕРЕГОНИ</h1></header>
 <p class="sub">Хто голосніше кричить, той швидше їде. Першим на фініші — переможець!</p>
@@ -148,7 +151,7 @@ function render(s) {
   $('empty').style.display = ps.length ? 'none' : 'block';
   $('bStart').disabled = !ps.length;
   $('lobbybar').style.display = s.phase === 'lobby' ? 'flex' : 'none';
-  $('names').innerHTML = ps.map(p => `<span class="chip ${p.on ? '' : 'off'}"><i style="background:hsl(${p.hue} 85% 58%)"></i>${esc(p.name)}</span>`).join('');
+  $('names').innerHTML = ps.map(p => `<span class="chip ${p.on ? '' : 'off'}"><i style="background:hsl(${p.hue} 85% 58%)"></i>${esc(p.name)}<button class="x" data-kick="${p.id}" title="Прибрати" aria-label="Прибрати ${esc(p.name)}">×</button></span>`).join('');
 
   if (s.phase === 'lobby') { built = ''; return; }
   const key = ps.map(p => p.id).join(',');
@@ -176,6 +179,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 $('bStart').onclick = () => send({ t: 'start' });
 $('bAgain').onclick = () => send({ t: 'reset' });
 $('bBot').onclick = () => send({ t: 'bot' });
+$('bReset').onclick = () => send({ t: 'reset' });
+$('bClear').onclick = () => { if (confirm('Прибрати всіх гравців з кімнати?')) send({ t: 'clear' }); };
+$('names').onclick = e => { const b = e.target.closest('[data-kick]'); if (b) send({ t: 'kick', pid: b.dataset.kick }); };
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 setInterval(() => send({ t: 'ping' }), 30000); // щоб безкоштовний хостинг не «засинав»
 connect();
