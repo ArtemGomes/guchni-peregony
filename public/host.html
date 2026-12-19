@@ -17,7 +17,7 @@
 html,body{height:100%}
 body{background:var(--asphalt);color:var(--text);font-family:var(--body);overflow:hidden;
   display:flex;flex-direction:column;padding:2.2vh 2.4vw 2.4vh;gap:2vh}
-header{display:flex;align-items:center;gap:1.6vw}
+header{display:flex;align-items:center;gap:1.6vw;justify-content:space-between}
 h1{font-family:var(--display);font-size:clamp(28px,5.6vw,92px);line-height:1;letter-spacing:-.01em;
   color:var(--yellow);flex:1;text-align:center;text-shadow:0 .06em 0 var(--flame)}
 .tools{display:flex;gap:.8vw;position:fixed;left:2.4vw;bottom:2.4vh;opacity:.75}.tools:hover{opacity:1}
@@ -73,6 +73,32 @@ body[data-phase=done] .win{display:flex}
 .win ol li span{color:var(--muted);margin-right:.6em}
 #status{position:fixed;right:1vw;bottom:.8vh;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.lane .car{transition:none}}
+
+:root{--asphalt:#090b19;--lane:#14172a;--line:#292d49;--yellow:#ffbd35;--flame:#ff4d61;--text:#f7f7ff;--muted:#a2a7c3}
+body{background:radial-gradient(ellipse at 50% -20%,#29204d 0%,#101226 48%,#080a16 100%);padding:1.5vh 2vw 2vh;gap:1.2vh}
+header{min-height:6vh;justify-content:space-between}
+h1{text-align:left;font-size:clamp(24px,3.2vw,56px);background:linear-gradient(90deg,#ffbd35,#ff5c76,#a45cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.race-tools{display:flex;align-items:center;gap:1vw}.race-tools strong{font-family:var(--display);font-size:clamp(20px,2.4vw,38px);font-variant-numeric:tabular-nums;color:#f5f4ff}
+#bPause{background:#242849;border-color:#393e70;font-size:clamp(13px,1.3vw,20px)}
+.sub{display:none}
+#track{gap:.55vh;padding:0 .4vw}
+.lane{max-height:none;border:1px solid #303452;border-radius:12px;background:linear-gradient(90deg,#171a31,#101326 65%,#15182d);overflow:hidden}
+.lane:after{content:"";position:absolute;left:0;top:50%;height:2px;width:100%;border-top:1px dashed #555b7a55}
+.lane .lab{left:1.2vw;font-size:clamp(13px,1.35vw,22px);max-width:18vw}
+.lane .car{font-size:clamp(28px,6.5vh,76px);filter:drop-shadow(0 0 10px currentColor) drop-shadow(0 3px 4px #000)}
+.lane .car:before{content:"";position:absolute;z-index:-1;right:55%;top:38%;width:clamp(45px,9vw,150px);height:.65em;background:linear-gradient(90deg,transparent,currentColor);filter:blur(13px);opacity:.75}
+.finish{width:1.7vw;background:repeating-conic-gradient(#fff 0 25%,#101326 0 50%) 0 0/.85vw .85vw;box-shadow:0 0 18px #fff5}
+.tools{left:2vw;bottom:1.5vh;opacity:.65;z-index:8}.tools button{background:#171b34;border-color:#303657}
+.lobbybar{padding:1vh}
+.pause{display:none;position:absolute;inset:0;z-index:12;align-items:center;justify-content:center;background:#080a16d9;backdrop-filter:blur(12px);border-radius:14px}
+.pause.show{display:flex}
+.pause-card{width:min(520px,90vw);display:flex;flex-direction:column;gap:14px;padding:clamp(22px,4vw,42px);border:1px solid #444b79;border-radius:24px;background:linear-gradient(145deg,#202344,#11152b);box-shadow:0 20px 80px #0009;text-align:center}
+.pause-card h2{font-family:var(--display);font-size:clamp(22px,3vw,38px);color:#fff}
+.pause-card .eyebrow{font-weight:800;letter-spacing:.18em;color:#ffbd35}.pause-note{color:var(--muted);margin-bottom:8px}
+.pause-card button{width:100%;padding:1em}.pause-card button.go{font-size:clamp(17px,1.8vw,24px)}
+.win{background:#090b19ed}
+@media(max-width:700px){header{gap:8px}.tools{flex-wrap:wrap;max-width:96vw}.tools button{font-size:11px;padding:.5em}.race-tools strong{font-size:16px}}
+
 </style>
 </head>
 <body data-phase="lobby">
@@ -82,7 +108,7 @@ body[data-phase=done] .win{display:flex}
   <button id="bReset">↺ Скинути гонку</button>
   <button id="bClear">✕ Прибрати всіх</button>
 </div>
-<header><h1>ГУЧНІ ПЕРЕГОНИ</h1></header>
+<header><h1>ГУЧНІ ПЕРЕГОНИ</h1><div class="race-tools"><strong id="raceTimer">00:00</strong><button id="bPause" hidden>Ⅱ Стоп</button></div></header>
 <p class="sub">Хто голосніше кричить, той швидше їде. Першим на фініші — переможець!</p>
 
 <main>
@@ -104,6 +130,7 @@ body[data-phase=done] .win{display:flex}
 
   <section id="track" aria-live="polite">
     <div class="cd" id="cd"></div>
+    <div class="pause" id="pauseMenu" aria-modal="true" role="dialog" aria-labelledby="pauseTitle"><div class="pause-card"><p class="eyebrow">ГУЧНІ ПЕРЕГОНИ</p><h2 id="pauseTitle">ГОНКУ ПРИЗУПИНЕНО</h2><p class="pause-note">Учасники залишаються на своїх доріжках</p><button class="go" id="bResume">▶ Продовжити</button><button id="bRestart">↻ Почати заново</button><button id="bLobby">⌂ Перейти в лобі</button></div></div>
     <div class="win">
       <div class="trophy">🏆</div>
       <div class="who" id="who"></div>
@@ -119,7 +146,7 @@ body[data-phase=done] .win{display:flex}
 <script src="qrcode.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let ws, room = null, built = '', lastPlayers = [];
+let ws, room = null, built = '', lastPlayers = [], raceStartedAt = 0;
 
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
@@ -150,6 +177,13 @@ function render(s) {
   $('count').textContent = ps.length;
   $('empty').style.display = ps.length ? 'none' : 'block';
   $('bStart').disabled = !ps.length;
+  $('bPause').hidden = !['countdown','race','paused'].includes(s.phase);
+  $('bPause').textContent = s.phase === 'paused' ? '▶ Продовжити' : 'Ⅱ Стоп';
+  $('pauseMenu').classList.toggle('show', s.phase === 'paused');
+  if (s.phase === 'race' && !raceStartedAt) raceStartedAt = Date.now();
+  if (s.phase === 'lobby') { raceStartedAt = 0; $('raceTimer').textContent = '00:00'; }
+  if (s.phase === 'countdown') $('raceTimer').textContent = 'ГОТУЙСЯ';
+  if (s.phase === 'paused') $('raceTimer').textContent = 'ПАУЗА';
   $('lobbybar').style.display = s.phase === 'lobby' ? 'flex' : 'none';
   $('names').innerHTML = ps.map(p => `<span class="chip ${p.on ? '' : 'off'}"><i style="background:hsl(${p.hue} 85% 58%)"></i>${esc(p.name)}<button class="x" data-kick="${p.id}" title="Прибрати" aria-label="Прибрати ${esc(p.name)}">×</button></span>`).join('');
 
@@ -178,6 +212,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 $('bStart').onclick = () => send({ t: 'start' });
 $('bAgain').onclick = () => send({ t: 'reset' });
+$('bPause').onclick = () => send({ t: document.body.dataset.phase === 'paused' ? 'resume' : 'pause' });
+$('bResume').onclick = () => send({ t: 'resume' });
+$('bRestart').onclick = () => { if (confirm('Почати новий заїзд з тими самими учасниками?')) send({ t: 'reset' }); };
+$('bLobby').onclick = () => { if (confirm('Завершити заїзд і повернутися в лобі?')) send({ t: 'reset' }); };
 $('bBot').onclick = () => send({ t: 'bot' });
 $('bReset').onclick = () => send({ t: 'reset' });
 $('bClear').onclick = () => { if (confirm('Прибрати всіх гравців з кімнати?')) send({ t: 'clear' }); };
