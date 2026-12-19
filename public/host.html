@@ -205,14 +205,14 @@ function buildTrack(ps) {
   for (const p of ps) {
     const l = document.createElement('div'); l.className = 'lane';
     l.innerHTML = `<span class="lab" style="color:hsl(${p.hue} 90% 70%)">${esc(p.name)}</span>
-      <span class="car" id="c${p.id}" style="filter:hue-rotate(${(p.hue + 150) % 360}deg) drop-shadow(0 3px 4px #000a)">🏎️</span><i class="finish"></i>`;
+      <span class="car" id="c${p.id}" style="color:hsl(${p.hue} 90% 68%);filter:drop-shadow(0 0 10px currentColor) drop-shadow(0 3px 4px #000a)">🏎️</span><i class="finish"></i>`;
     t.insertBefore(l, t.querySelector('.win'));
   }
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 $('bStart').onclick = () => send({ t: 'start' });
-$('bAgain').onclick = () => send({ t: 'reset' });
+$('bAgain').onclick = () => send({ t: 'restart' });
 $('bPause').onclick = () => send({ t: document.body.dataset.phase === 'paused' ? 'resume' : 'pause' });
 $('bResume').onclick = () => send({ t: 'resume' });
 $('bRestart').onclick = () => { if (confirm('Почати новий заїзд з тими самими учасниками?')) send({ t: 'restart' }); };
