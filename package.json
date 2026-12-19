@@ -1,0 +1,9 @@
+{
+  "name": "guchni-peregony",
+  "version": "1.0.0",
+  "description": "Гра «Гучні перегони»: хто голосніше кричить у телефон, той швидше їде",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

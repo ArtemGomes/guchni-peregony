@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Гучні перегони</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{--asphalt:#0e1016;--lane:#171a23;--line:#2b3040;--yellow:#ffc933;--flame:#ff5a36;--text:#f2f0ea;--muted:#8e93a6;
+  --display:"Unbounded","Arial Black",Impact,sans-serif;--body:"Onest",system-ui,Arial,sans-serif}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--asphalt);color:var(--text);font-family:var(--body);display:flex;flex-direction:column;
+  padding:max(18px,env(safe-area-inset-top)) 20px max(18px,env(safe-area-inset-bottom));gap:18px;
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+h1{font-family:var(--display);font-size:26px;color:var(--yellow);text-align:center;text-shadow:0 2px 0 var(--flame)}
+.screen{display:none;flex:1;flex-direction:column;justify-content:center;gap:18px;text-align:center}
+.screen.on{display:flex}
+label{font-weight:600;color:var(--muted);text-align:left}
+input{width:100%;font:600 22px var(--body);padding:16px;border-radius:14px;border:2px solid var(--line);background:var(--lane);color:var(--text)}
+input:focus{outline:3px solid var(--yellow);border-color:var(--yellow)}
+button{font:800 22px var(--body);padding:18px;border-radius:14px;border:0;background:var(--yellow);color:#17140a;cursor:pointer}
+button:active{transform:scale(.98)}
+.msg{font-size:20px;color:var(--muted)}
+.err{color:var(--flame);font-weight:600}
+.big{font-family:var(--display);font-size:56px;color:var(--yellow);line-height:1.1}
+.me{font-weight:800;font-size:22px}
+.meter{height:34vh;min-height:180px;background:var(--lane);border-radius:18px;position:relative;overflow:hidden;border:2px solid var(--line)}
+.meter i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(0deg,var(--flame),var(--yellow));transition:height .06s linear}
+.meter b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:34px;text-shadow:0 2px 8px #000}
+.bar{height:14px;background:var(--lane);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--yellow);transition:width .15s linear}
+.place{font-size:20px;color:var(--muted)}.place b{color:var(--text);font-size:26px}
+</style>
+</head>
+<body>
+<h1>ГУЧНІ ПЕРЕГОНИ</h1>
+
+<section class="screen on" id="sJoin">
+  <label for="name">Твоє ім’я</label>
+  <input id="name" maxlength="14" autocomplete="nickname" placeholder="Наприклад, Олег">
+  <button id="bJoin">Приєднатися</button>
+  <p class="msg err" id="err"></p>
+  <p class="msg">Для гри потрібен мікрофон. Телефон нічого не записує, тільки міряє гучність.</p>
+</section>
+
+<section class="screen" id="sPlay">
+  <p class="me" id="me"></p>
+  <div id="phaseText" class="big">Чекай старту</div>
+  <div class="meter"><i id="fill"></i><b id="pct">0</b></div>
+  <div class="bar"><i id="prog"></i></div>
+  <p class="place" id="place"></p>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const roomId = (new URLSearchParams(location.search).get('r') || '').toUpperCase();
+let ws, pid = null, phase = 'lobby', analyser, buf, ambient = 0, level = 0, lastSend = 0, wake = null, joined = false;
+try { $('name').value = localStorage.getItem('gp_name') || ''; pid = localStorage.getItem('gp_pid_' + roomId); } catch (e) {}
+if (!roomId) $('err').textContent = 'Немає коду кімнати. Скануй QR-код з екрана.';
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => { if (joined) sendJoin(); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'err') { $('err').textContent = m.msg; show('sJoin'); joined = false; }
+    if (m.t === 'joined') { pid = m.pid; try { localStorage.setItem('gp_pid_' + roomId, pid); } catch (e) {} phase = m.phase; show('sPlay'); }
+    if (m.t === 'me') onMe(m);
+  };
+  ws.onclose = () => setTimeout(connect, 1200);
+}
+const sendJoin = () => ws.send(JSON.stringify({ t: 'join', room: roomId, name: $('name').value, pid }));
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+
+$('bJoin').onclick = async () => {
+  $('err').textContent = '';
+  const name = $('name').value.trim();
+  if (!name) return $('err').textContent = 'Впиши своє ім’я.';
+  if (!roomId) return;
+  try { localStorage.setItem('gp_name', name); } catch (e) {}
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') await ctx.resume();
+    analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+    setInterval(measure, 50);
+  } catch (e) {
+    return $('err').textContent = 'Немає доступу до мікрофона. Дозволь його в налаштуваннях браузера й спробуй ще раз.';
+  }
+  try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  joined = true; if (ws.readyState === 1) sendJoin();
+};
+
+// рівень гучності 0..1 з поправкою на шум у залі
+function measure() {
+  analyser.getFloatTimeDomainData(buf);
+  let s = 0; for (const v of buf) s += v * v;
+  const rms = Math.sqrt(s / buf.length), db = 20 * Math.log10(rms + 1e-8);
+  const raw = Math.max(0, Math.min(1, (db + 52) / 38));
+  if (phase !== 'race') ambient = Math.min(0.5, ambient * 0.9 + raw * 0.1);
+  const floor = ambient * 1.1 + 0.03;
+  level = Math.max(0, Math.min(1, (raw - floor) / (1 - floor)));
+  $('fill').style.height = (level * 100) + '%';
+  $('pct').textContent = Math.round(level * 100);
+  const now = performance.now();
+  if (phase === 'race' && joined && ws.readyState === 1 && now - lastSend > 66) {
+    lastSend = now; ws.send(JSON.stringify({ t: 'lvl', v: +level.toFixed(3) }));
+  }
+}
+
+function onMe(m) {
+  phase = m.phase;
+  $('me').textContent = $('name').value;
+  $('prog').style.width = (m.pos * 100) + '%';
+  const t = $('phaseText');
+  if (m.phase === 'lobby') { t.textContent = 'Чекай старту'; $('place').textContent = 'Гонщиків: ' + m.n; }
+  if (m.phase === 'countdown') { t.textContent = m.cd > 0 ? m.cd : 'КРИЧИ!'; $('place').textContent = 'Готуйся, зараз почнеться'; }
+  if (m.phase === 'race') { t.textContent = 'КРИЧИ!'; $('place').innerHTML = 'Місце: <b>' + m.place + '</b> з ' + m.n; }
+  if (m.phase === 'done') {
+    t.textContent = m.win ? '🏆 Ти переміг!' : 'Фініш!';
+    $('place').innerHTML = 'Твоє місце: <b>' + m.place + '</b> з ' + m.n;
+  }
+}
+setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'ping' })); }, 30000);
+connect();
+</script>
+</body>
+</html>

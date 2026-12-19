@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гучні перегони</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --asphalt:#0e1016; --lane:#171a23; --line:#2b3040; --yellow:#ffc933; --flame:#ff5a36;
+  --text:#f2f0ea; --muted:#8e93a6;
+  --display:"Unbounded","Arial Black",Impact,sans-serif; --body:"Onest",system-ui,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--asphalt);color:var(--text);font-family:var(--body);overflow:hidden;
+  display:flex;flex-direction:column;padding:2.2vh 2.4vw 2.4vh;gap:2vh}
+header{display:flex;align-items:center;gap:1.6vw}
+h1{font-family:var(--display);font-size:clamp(28px,5.6vw,92px);line-height:1;letter-spacing:-.01em;
+  color:var(--yellow);flex:1;text-align:center;text-shadow:0 .06em 0 var(--flame)}
+.tools{display:flex;gap:.8vw;position:fixed;left:2.4vw;bottom:2.4vh;opacity:.75}.tools:hover{opacity:1}
+button{font:600 clamp(13px,1.3vw,20px) var(--body);color:var(--text);background:#232838;border:2px solid var(--line);
+  border-radius:12px;padding:.7em 1.1em;cursor:pointer}
+button:hover{border-color:var(--yellow)}
+button:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+button.go{background:var(--yellow);color:#17140a;border-color:var(--yellow);font-weight:800;font-size:clamp(18px,2.2vw,34px);padding:.6em 1.6em}
+button.go:disabled{background:#2a2e3c;color:#6c7186;border-color:#2a2e3c;cursor:not-allowed}
+.sub{text-align:center;color:var(--muted);font-size:clamp(14px,1.8vw,28px)}
+main{flex:1;min-height:0;display:flex}
+
+/* ---- лобі ---- */
+#lobby{display:none;flex:1;gap:3vw;align-items:center;justify-content:center}
+body[data-phase=lobby] #lobby{display:flex}
+.steps{font-size:clamp(18px,2.4vw,40px);line-height:1.55;font-weight:600;max-width:30vw}
+.steps b{color:var(--yellow)}
+.steps small{display:block;margin-top:2vh;font-size:clamp(11px,1.05vw,16px);color:var(--muted);word-break:break-all;font-weight:400}
+.qrbox{background:#fff;border-radius:2.2vh;padding:2vh;border:.6vh solid #473c1a;line-height:0}
+#qr svg{width:min(46vh,34vw);height:min(46vh,34vw);display:block}
+.roster{flex:1;max-width:26vw;align-self:stretch;display:flex;flex-direction:column;padding-top:2vh}
+.roster h2{font-family:var(--display);font-size:clamp(18px,2.4vw,40px);display:flex;justify-content:space-between}
+.roster h2 span{color:var(--yellow)}
+#names{display:flex;flex-wrap:wrap;gap:.7vh .6vw;margin-top:2vh;overflow:hidden;align-content:flex-start}
+.chip{background:#232838;border-radius:999px;padding:.35em .9em;font-size:clamp(13px,1.5vw,24px);display:flex;gap:.5em;align-items:center}
+.chip i{width:.8em;height:.8em;border-radius:50%;display:block}
+.chip.off{opacity:.45}
+.empty{color:var(--muted);font-size:clamp(14px,1.7vw,28px);margin-top:3vh}
+.lobbybar{display:flex;gap:1vw;align-items:center;justify-content:center}
+
+/* ---- траса ---- */
+#track{display:none;flex:1;flex-direction:column;gap:.8vh;position:relative}
+body:not([data-phase=lobby]) #track{display:flex}
+.lane{flex:1;min-height:0;max-height:12vh;background:var(--lane);border-radius:10px;position:relative;
+  background-image:repeating-linear-gradient(90deg,transparent 0 3.2vw,#1f2331 3.2vw 4.4vw);
+  background-size:100% 2px;background-repeat:repeat-x;background-position:0 50%}
+.lane .lab{position:absolute;left:1vw;top:50%;transform:translateY(-50%);font-weight:800;
+  font-size:clamp(12px,1.6vw,26px);z-index:2;text-shadow:0 2px 6px #000;pointer-events:none;max-width:16vw;overflow:hidden;white-space:nowrap}
+.lane .car{--p:0;position:absolute;top:50%;left:calc(4vw + var(--p)*(100% - 4vw - 7vh));
+  transform:translateY(-50%) scaleX(-1);font-size:clamp(24px,6vh,70px);line-height:1;transition:left .14s linear;z-index:1}
+.lane .car{filter:drop-shadow(0 3px 4px #000a)}
+.finish{position:absolute;right:0;top:0;bottom:0;width:1.6vw;border-radius:0 10px 10px 0;z-index:0;
+  background:repeating-conic-gradient(#f2f0ea 0 25%,#14161d 0 50%) 0 0/.8vw .8vw}
+.cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:5;
+  font-family:var(--display);font-size:32vh;color:var(--yellow);text-shadow:0 .05em 0 var(--flame);background:#0e1016aa;border-radius:14px}
+body[data-phase=countdown] .cd{display:flex}
+.win{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;z-index:6;background:#0e1016e6;border-radius:14px;text-align:center}
+body[data-phase=done] .win{display:flex}
+.win .trophy{font-size:14vh;line-height:1}
+.win .who{font-family:var(--display);font-size:clamp(34px,8vw,130px);color:var(--yellow);text-shadow:0 .05em 0 var(--flame);max-width:90%;overflow-wrap:anywhere}
+.win ol{font-size:clamp(18px,2.6vw,42px);font-weight:600;list-style:none;padding:0;display:grid;gap:.5vh;text-align:left}
+.win ol li span{color:var(--muted);margin-right:.6em}
+#status{position:fixed;right:1vw;bottom:.8vh;font-size:12px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.lane .car{transition:none}}
+</style>
+</head>
+<body data-phase="lobby">
+<div class="tools">
+  <button id="bFull">⛶ На весь екран</button>
+  <button id="bBot">+ Тестовий гонщик</button>
+</div>
+<header><h1>ГУЧНІ ПЕРЕГОНИ</h1></header>
+<p class="sub">Хто голосніше кричить, той швидше їде. Першим на фініші — переможець!</p>
+
+<main>
+  <section id="lobby">
+    <div class="steps">
+      1. Наведи камеру на <b>QR-код</b><br>
+      2. Впиши своє <b>ім’я</b><br>
+      3. Дозволь <b>мікрофон</b><br>
+      4. Чекай старту і <b>КРИЧИ!</b>
+      <small id="link"></small>
+    </div>
+    <div class="qrbox"><div id="qr"></div></div>
+    <div class="roster">
+      <h2>Гонщики <span id="count">0</span></h2>
+      <div id="names"></div>
+      <p class="empty" id="empty">Поки нікого… Скануйте QR-код!</p>
+    </div>
+  </section>
+
+  <section id="track" aria-live="polite">
+    <div class="cd" id="cd"></div>
+    <div class="win">
+      <div class="trophy">🏆</div>
+      <div class="who" id="who"></div>
+      <ol id="podium"></ol>
+      <button class="go" id="bAgain">Ще раз</button>
+    </div>
+  </section>
+</main>
+
+<div class="lobbybar" id="lobbybar"><button class="go" id="bStart" disabled>▶ Старт</button></div>
+<div id="status">з’єднання…</div>
+
+<script src="qrcode.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let ws, room = null, built = '', lastPlayers = [];
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => {
+    $('status').textContent = 'підключено';
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem('gp_host') || '{}'); } catch (e) {}
+    ws.send(JSON.stringify({ t: 'host', room: saved.id, key: saved.key }));
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'room') {
+      room = m.id;
+      try { localStorage.setItem('gp_host', JSON.stringify({ id: m.id, key: m.key })); } catch (e) {}
+      const url = location.origin + '/play.html?r=' + m.id;
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      $('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+      $('link').textContent = url.replace(/^https?:\/\//, '');
+    }
+    if (m.t === 'state') render(m);
+  };
+  ws.onclose = () => { $('status').textContent = 'зв’язок втрачено, підключаюсь…'; setTimeout(connect, 1500); };
+}
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+function render(s) {
+  document.body.dataset.phase = s.phase;
+  const ps = s.players; lastPlayers = ps;
+  $('count').textContent = ps.length;
+  $('empty').style.display = ps.length ? 'none' : 'block';
+  $('bStart').disabled = !ps.length;
+  $('lobbybar').style.display = s.phase === 'lobby' ? 'flex' : 'none';
+  $('names').innerHTML = ps.map(p => `<span class="chip ${p.on ? '' : 'off'}"><i style="background:hsl(${p.hue} 85% 58%)"></i>${esc(p.name)}</span>`).join('');
+
+  if (s.phase === 'lobby') { built = ''; return; }
+  const key = ps.map(p => p.id).join(',');
+  if (key !== built) buildTrack(ps), built = key;
+  for (const p of ps) { const el = document.getElementById('c' + p.id); if (el) el.style.setProperty('--p', p.pos); }
+  $('cd').textContent = s.cd > 0 ? s.cd : 'ПОЇХАЛИ!';
+  if (s.phase === 'done') {
+    const byId = Object.fromEntries(ps.map(p => [p.id, p]));
+    $('who').textContent = (byId[s.winner] || {}).name || '';
+    $('podium').innerHTML = s.ranking.slice(0, 3).map((id, i) => `<li><span>${i + 1}</span>${esc((byId[id] || {}).name || '')}</li>`).join('');
+  }
+}
+function buildTrack(ps) {
+  document.querySelectorAll('.lane').forEach(n => n.remove());
+  const t = $('track');
+  for (const p of ps) {
+    const l = document.createElement('div'); l.className = 'lane';
+    l.innerHTML = `<span class="lab" style="color:hsl(${p.hue} 90% 70%)">${esc(p.name)}</span>
+      <span class="car" id="c${p.id}" style="filter:hue-rotate(${(p.hue + 150) % 360}deg) drop-shadow(0 3px 4px #000a)">🏎️</span><i class="finish"></i>`;
+    t.insertBefore(l, t.querySelector('.win'));
+  }
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+$('bStart').onclick = () => send({ t: 'start' });
+$('bAgain').onclick = () => send({ t: 'reset' });
+$('bBot').onclick = () => send({ t: 'bot' });
+$('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+setInterval(() => send({ t: 'ping' }), 30000); // щоб безкоштовний хостинг не «засинав»
+connect();
+</script>
+</body>
+</html>
