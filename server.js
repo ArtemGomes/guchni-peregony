@@ -117,9 +117,14 @@ wss.on('connection', (ws, req) => {
       } else if (m.t === 'pause' && (r.phase === 'race' || r.phase === 'countdown')) {
         r.pausedFrom = r.phase; r.pausedAt = Date.now(); r.phase = 'paused';
         for (const p of r.players.values()) p.level = 0;
+      } else if (m.t === 'restart' && (r.phase === 'paused' || r.phase === 'race' || r.phase === 'countdown' || r.phase === 'done')) {
+        for (const p of r.players.values()) { p.pos = 0; p.sm = 0; p.level = 0; p.last = Date.now(); }
+        r.winner = null; r.ranking = []; r.pausedFrom = null; r.pausedAt = 0;
+        r.phase = 'countdown'; r.cdEnd = Date.now() + COUNTDOWN_MS; r.raceStart = 0;
       } else if (m.t === 'resume' && r.phase === 'paused') {
         const pausedFor = Date.now() - r.pausedAt;
         if (r.pausedFrom === 'countdown') r.cdEnd += pausedFor;
+        if (r.pausedFrom === 'race') r.raceStart += pausedFor;
         r.phase = r.pausedFrom || 'race'; r.pausedFrom = null; r.pausedAt = 0;
         for (const p of r.players.values()) { p.level = 0; p.sm = 0; p.last = Date.now(); }
       } else if (m.t === 'reset') {
@@ -170,7 +175,7 @@ setInterval(() => {
     }
     const order = r.phase === 'done' ? r.ranking : rank(r);
     if (tick % 2 === 0 && r.host) {
-      send(r.host, { t: 'state', phase: r.phase, pausedFrom: r.pausedFrom, cd: Math.max(0, Math.ceil((r.cdEnd - now) / 1000)),
+      send(r.host, { t: 'state', phase: r.phase, pausedFrom: r.pausedFrom, elapsed: r.raceStart ? Math.max(0, now - r.raceStart) : 0, cd: Math.max(0, Math.ceil((r.cdEnd - now) / 1000)),
         winner: r.winner, ranking: r.phase === 'done' ? r.ranking : [],
         players: [...r.players.values()].map(p => ({ id: p.id, name: p.name, hue: p.hue, pos: +p.pos.toFixed(4),
           lvl: +p.sm.toFixed(2), bot: p.bot, on: p.bot || !!p.ws })) });
