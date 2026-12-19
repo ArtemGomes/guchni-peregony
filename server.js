@@ -13,7 +13,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 // ---- налаштування гри ----
 const SPEED = 0.09;        // коефіцієнт швидкості (більше — швидший фініш)
 const COUNTDOWN_MS = 4000; // відлік перед стартом
-const MAX_PLAYERS = 40;
+const MAX_PLAYERS = 200;
 const MESSAGE_WINDOW_MS = 1000;
 const MESSAGE_LIMIT = 60;
 
